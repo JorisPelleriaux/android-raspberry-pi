@@ -1,0 +1,40 @@
+From 5c0de5a1d7e0a4b3c8f2a6d1e9b7f3a2c4d6e8f0 Mon Sep 17 00:00:00 2001
+From: Tesla Android fork <noreply@example.com>
+Date: Mon, 30 Nov 2026 12:00:00 +0100
+Subject: [PATCH 12/12] RPI4: v4l2_codec2/decoder: Rank below ffmpeg_codec2
+
+The native V4L2 decoder (c2.v4l2.avc.decoder) fails on mid-stream
+resolution/quality switches (adaptive streaming in VTM GO, VRT MAX):
+
+  vidioc_s_fmt queue busy
+  buffer size mismatch sizeimage 0 < min size 691200
+  Failed to set format (format_fourcc=0x3231564e) -> Error 0x80000000
+
+Apps pick the first decoder in the MediaCodecList, which is the lowest
+rank value. Move this component behind ffmpeg_codec2 (rank 128, set via
+persist.ffmpeg_codec2.rank.video), which still uses the V4L2 hardware
+through persist.ffmpeg_codec2.v4l2.h264/h265=true but handles format
+changes by re-initialising the codec. c2.android.avc.decoder remains the
+final software fallback.
+
+Rank 0xC0 (192) is > 128, so ffmpeg_codec2 wins.
+---
+ components/V4L2ComponentStore.cpp | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/components/V4L2ComponentStore.cpp b/components/V4L2ComponentStore.cpp
+index 7bffff2..0000000 100644
+--- a/components/V4L2ComponentStore.cpp
++++ b/components/V4L2ComponentStore.cpp
+@@ -22,7 +22,7 @@
+ 
+ namespace android {
+ namespace {
+-const uint32_t kComponentRank = 0x20;
++const uint32_t kComponentRank = 0xC0;
+ 
+ std::string getMediaTypeFromComponentName(const std::string& name) {
+     if (name == V4L2ComponentName::kH264Decoder || name == V4L2ComponentName::kH264SecureDecoder ||
+-- 
+2.39.2
+
